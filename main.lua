@@ -67,6 +67,21 @@ local CONFIG_FILE = "panpa_kitty_v2.json" -- Dedicated theme profile; avoids leg
 local SCRIPT_CACHE_FILE = "demon_v2.lua"
 
 local THEMES = {
+    Champagne = {
+        Name = "Champagne Gold",
+        BgMain = Color3.fromRGB(17, 16, 11),
+        BgSidebar = Color3.fromRGB(21, 19, 12),
+        BgHeader = Color3.fromRGB(16, 15, 11),
+        BgCard = Color3.fromRGB(30, 27, 17),
+        BgCardHover = Color3.fromRGB(33, 30, 26),
+        BgControl = Color3.fromRGB(35, 31, 20),
+        Accent = Color3.fromRGB(249, 190, 65),
+        AccentGlow = Color3.fromRGB(255, 235, 127),
+        TextMain = Color3.fromRGB(249, 247, 239),
+        TextDim = Color3.fromRGB(158, 152, 143),
+        Border = Color3.fromRGB(65, 57, 31),
+        Horns = false, Halo = false,
+    },
     Cat = {
         Name = "PROJECT PANPA Kitty Glass",
         BgMain = Color3.fromRGB(37, 19, 54), BgSidebar = Color3.fromRGB(39, 22, 60),
@@ -274,7 +289,7 @@ local LOCALE = {
         BoxESP = "2D Kutu Çerçeve",
         ShowRole = "Rol Etiketi",
         ShowHealthArmor = "Can & Zırh Barı (Sol)",
-        ShowWeaponIcon = "Silah İkon & İsim",
+        ShowWeaponIcon = "Silah İkonu",
         ShowItemValue = "Envanter Eşya Toplamı ($)",
         ShowCash = "Taşınan Nakit ($)",
         Snaplines = "Çizgi (Snaplines)",
@@ -441,7 +456,7 @@ local LOCALE = {
         BoxESP = "2D Box Frame",
         ShowRole = "Role Tag",
         ShowHealthArmor = "HP & Armor Bars (Left)",
-        ShowWeaponIcon = "Weapon Icon & Name",
+        ShowWeaponIcon = "Weapon Icon",
         ShowItemValue = "Inventory Items Total ($)",
         ShowCash = "Carried Bag Cash ($)",
         Snaplines = "Snaplines",
@@ -608,7 +623,7 @@ local LOCALE = {
         BoxESP = "مربع حول اللاعب",
         ShowRole = "إظهار الدور",
         ShowHealthArmor = "شريط الصحة والدرع",
-        ShowWeaponIcon = "أيقونة واسم السلاح",
+        ShowWeaponIcon = "أيقونة السلاح",
         ShowItemValue = "قيمة عناصر الحقيبة ($)",
         ShowCash = "النقد المحمول ($)",
         Snaplines = "خطوط التتبع",
@@ -1031,10 +1046,10 @@ function Utils.LoadConfig()
                 for key, range in pairs(limits) do
                     STATE[key] = math.clamp(tonumber(STATE[key]) or range[1], range[1], range[2])
                 end
-                if not THEMES[STATE.ActiveTheme] then STATE.ActiveTheme = "Angel" end
+                if not THEMES[STATE.ActiveTheme] then STATE.ActiveTheme = "Champagne" end
                 if not LOCALE[STATE.Language] then STATE.Language = "TR" end
                 STATE.AimbotMode = "Camera" -- discard any saved Mouse mode
-                STATE.ActiveTheme = "Angel" -- angel halo as main theme on launch
+                STATE.ActiveTheme = "Champagne" -- consistent website-inspired theme on launch
                 STATE.ShowItemValue = false
                 STATE.ShowCash = false
             end
@@ -4013,15 +4028,16 @@ do
                         end
 
                         esp.BotHolder.Position = UDim2.fromOffset(cx, botY + 4)
-                        esp.BotHolder.Visible = boxH >= 18 or STATE.ShowWeaponIcon
-                        local hasWep = STATE.ShowWeaponIcon and (type(esp.CachedWepName) == "string") and esp.CachedWepName ~= ""
-                        esp.WepRow.Visible = hasWep
-                        esp.WepNameLbl.Text = hasWep and esp.CachedWepName or ""
-                        esp.WepIcon.Visible = false
+                        esp.BotHolder.Visible = STATE.ShowWeaponIcon and (esp.CachedWepImg ~= nil)
+                        local hasWep = STATE.ShowWeaponIcon and (type(esp.CachedWepImg) == "string")
+                            and esp.CachedWepImg ~= "" and esp.CachedWepImg ~= CONFIG.GameData.WeaponFallback
+                            and esp.CachedWepImg ~= CONFIG.GameData.ItemFallback
+                        esp.WepRow.Visible = false
+                        esp.WepNameLbl.Visible = false
+                        esp.WepIcon.Visible = hasWep
                         if hasWep then
-                            esp.WepIcon.Visible = (esp.CachedWepImg ~= nil and esp.CachedWepImg ~= CONFIG.GameData.WeaponFallback and esp.CachedWepImg ~= CONFIG.GameData.ItemFallback and boxH >= 48)
-                            if esp.WepIcon.Visible then esp.WepIcon.Image = esp.CachedWepImg end
-                            esp.WepNameLbl.Text = esp.CachedWepName or ""; esp.IconStroke.Color = drawCol
+                            esp.WepIcon.Image = esp.CachedWepImg
+                            esp.IconStroke.Color = drawCol
                         end
                         local showInv = STATE.ShowItemValue
                         esp.ItemValLbl.Visible = false -- Inventory is now displayed ABOVE player name
@@ -4297,43 +4313,39 @@ function UI.PlayTween(inst, duration, props, style, dir)
 end
 
 -- Crisp 0px sharp rectangular panel builder (ZERO corner radius, ZERO Liquid Glass)
+-- Reference-inspired opaque graphite / amber panels. No glass or blur.
 function UI.AddSharpPanel(frame, bgCol, borderCol, strokeThickness, bgAlpha)
     frame.BackgroundColor3 = bgCol or CONFIG.Theme.BgCard
-    frame.BackgroundTransparency = (bgAlpha ~= nil) and math.max(bgAlpha, 0.16) or 0.19
+    frame.BackgroundTransparency = 0
     frame.BorderSizePixel = 0
-    local corner = frame:FindFirstChild("DemonGlassCorner")
-    if not corner then
-        corner = Instance.new("UICorner")
-        corner.Name = "DemonGlassCorner"
-        corner.CornerRadius = UDim.new(0, 12)
-        corner.Parent = frame
+    for _, child in ipairs(frame:GetChildren()) do
+        if child:IsA("UIGradient") and (child.Name == "DemonGlassGradient" or child.Name == "PANPA_PearlGradient") then child:Destroy() end
     end
-    local gradient = frame:FindFirstChild("DemonGlassGradient")
-    if not gradient then
-        gradient = Instance.new("UIGradient")
-        gradient.Name = "DemonGlassGradient"
-        gradient.Rotation = 115
-        gradient.Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0.02),
-            NumberSequenceKeypoint.new(0.55, 0.13),
-            NumberSequenceKeypoint.new(1, 0.30),
-        })
-        gradient.Parent = frame
-    end
-
+    local corner = frame:FindFirstChild("DemonGlassCorner") or Instance.new("UICorner")
+    corner.Name = "DemonGlassCorner"
+    corner.CornerRadius = UDim.new(0, 14)
+    corner.Parent = frame
+    local gradient = frame:FindFirstChild("PANPA_AmberSurface") or Instance.new("UIGradient")
+    gradient.Name = "PANPA_AmberSurface"
+    gradient.Rotation = 24
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.62, Color3.fromRGB(246, 240, 221)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 208, 173)),
+    })
+    gradient.Parent = frame
     local stroke = frame:FindFirstChild("DemonGlassStroke") or Instance.new("UIStroke")
     stroke.Name = "DemonGlassStroke"
     stroke.Parent = frame
     stroke.Color = borderCol or CONFIG.Theme.Border
     stroke.Thickness = strokeThickness or 1
-    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    stroke.Transparency = 0.15
-    corner.CornerRadius = UDim.new(0, 14)
+    stroke.Transparency = 0.46
     return stroke
 end
 
 function UI.ApplyTheme(themeKey)
-    local t = THEMES[themeKey] or THEMES.Demon
+    themeKey = "Champagne"
+    local t = THEMES[themeKey] or THEMES.Champagne
     STATE.ActiveTheme = themeKey
     for k, v in pairs(t) do
         if CONFIG.Theme[k] ~= nil then CONFIG.Theme[k] = v end
@@ -4363,7 +4375,7 @@ function UI.ApplyTheme(themeKey)
         if UI.UIHaloHolder then UI.UIHaloHolder.Visible = t.Halo end
         if UI.HaloBar then UI.HaloBar.BackgroundColor3 = Color3.fromRGB(255, 232, 138) end
         if UI.FpsBadge then UI.FpsBadge.BackgroundColor3 = t.BgMain end
-        if UI.FpsBadgeStroke then UI.FpsBadgeStroke.Color = t.Border end
+        if UI.FpsBadgeStroke then UI.FpsBadgeStroke.Color = Color3.fromRGB(195, 146, 55) end
         if UI.FpsAccentStripe then UI.FpsAccentStripe.BackgroundColor3 = t.Accent end
     end
     Utils.SaveConfig()
@@ -4688,6 +4700,10 @@ end
 --// 11. MAIN SHARP TACTICAL UI, SQUARE WAVE BARS & VISUAL CARDS
 --// ==========================================
 function UI.Build()
+    STATE.ActiveTheme = "Champagne"
+    for key, value in pairs(THEMES.Champagne) do
+        CONFIG.Theme[key] = value
+    end
     local ScreenGui = Instance.new("ScreenGui")
     ScreenGui.Name = Utils.RandomTag(12); ScreenGui.ResetOnSpawn = false; ScreenGui.IgnoreGuiInset = true
     ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling; ScreenGui.Parent = Runtime.GetGuiParent()
@@ -4746,6 +4762,18 @@ function UI.Build()
         fpsBadge.Text = ""; fpsBadge.AutoButtonColor = false; fpsBadge.Active = true
         UI.FpsBadgeStroke = UI.AddSharpPanel(fpsBadge, CONFIG.Theme.BgMain, CONFIG.Theme.Border, 1, 0.08)
         UI.FpsBadge = fpsBadge
+        fpsBadge.BackgroundColor3 = Color3.fromRGB(30, 27, 17)
+        local fpsGold = Instance.new("UIGradient", fpsBadge)
+        fpsGold.Name = "PANPA_FpsGoldGradient"
+        fpsGold.Rotation = 8
+        fpsGold.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 34, 19)),
+            ColorSequenceKeypoint.new(0.52, Color3.fromRGB(58, 47, 22)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(25, 23, 16)),
+        })
+        UI.FpsBadgeStroke.Color = Color3.fromRGB(195, 146, 55)
+        UI.FpsBadgeStroke.Transparency = 0.18
+
         if Services.UserInputService.TouchEnabled then
             -- Keep the badge above the game HUD and shrink its full content.
             fpsBadge.AnchorPoint = Vector2.new(0, 0)
@@ -4761,61 +4789,37 @@ function UI.Build()
         badge.Position = UDim2.fromOffset(14, 0); badge.Size = UDim2.fromOffset(157, 34); badge.BackgroundTransparency = 1
         badge.Font = Enum.Font.GothamBlack; badge.TextSize = 11; badge.TextXAlignment = Enum.TextXAlignment.Left; badge.TextTruncate = Enum.TextTruncate.AtEnd
         badge.TextColor3 = CONFIG.Theme.Accent; badge.Text = "PROJECT PANPA"
-        -- Online usage count requires a trusted backend endpoint.
-        -- Show unknown instead of inventing a number.
+        -- Restored counter UI instances (v6.8 accidentally removed them).
         fpsBadge.Size = UDim2.fromOffset(320, 34)
         local onlineDot = Instance.new("Frame", fpsBadge)
-        onlineDot.Name = "ActiveUsersDot"
+        onlineDot.Name = "ServerPlayersDot"
         onlineDot.Size = UDim2.fromOffset(7, 7)
         onlineDot.Position = UDim2.fromOffset(11, 13)
-        onlineDot.BackgroundColor3 = Color3.fromRGB(57, 225, 107)
+        onlineDot.BackgroundColor3 = Color3.fromRGB(75, 223, 132)
         onlineDot.BorderSizePixel = 0
         Instance.new("UICorner", onlineDot).CornerRadius = UDim.new(1, 0)
         local onlineCount = Instance.new("TextLabel", fpsBadge)
-        onlineCount.Name = "ActiveUsersCount"
+        onlineCount.Name = "ServerPlayersCount"
         onlineCount.BackgroundTransparency = 1
         onlineCount.Position = UDim2.fromOffset(23, 0)
         onlineCount.Size = UDim2.fromOffset(37, 34)
         onlineCount.Font = Enum.Font.GothamBold
         onlineCount.TextSize = 11
-        onlineCount.TextColor3 = Color3.fromRGB(57, 225, 107)
-        onlineCount.Text = "N/A"
-        -- Active PANPA users require a server-side session counter.
-        -- Set this to your own authenticated, read-only stats endpoint.
-        local ACTIVE_USERS_URL = ""
-        local function updateActiveUsers()
-            if ACTIVE_USERS_URL == "" then
-                onlineCount.Text = "N/A"
-                onlineDot.BackgroundColor3 = Color3.fromRGB(145, 155, 170)
-                return
-            end
-            local requestFn = (syn and syn.request) or http_request or request
-            if type(requestFn) ~= "function" then return end
-            local ok, res = pcall(requestFn, {
-                Url = ACTIVE_USERS_URL, Method = "GET",
-                Headers = { ["Accept"] = "application/json" }
-            })
-            if not ok or type(res) ~= "table" or tonumber(res.StatusCode or res.Status) ~= 200 then
-                onlineCount.Text = "N/A"
-                return
-            end
-            local decodedOk, data = pcall(function()
-                return Services.HttpService:JSONDecode(res.Body or "")
-            end)
-            local count = decodedOk and type(data) == "table" and tonumber(data.active_users)
-            if count and count >= 0 and count < 10000000 and count % 1 == 0 then
-                onlineCount.Text = tostring(count)
-                onlineDot.BackgroundColor3 = Color3.fromRGB(57, 225, 107)
-            else
-                onlineCount.Text = "N/A"
-            end
+        onlineCount.TextColor3 = CONFIG.Theme.AccentGlow
+        onlineCount.Text = "..."
+        -- Count players in the current Roblox server (not PANPA license users).
+        local function updateServerPlayerCount()
+            if STATE.Unloaded then return end
+            local count = #Services.Players:GetPlayers()
+            onlineCount.Text = tostring(count)
+            onlineCount.TextColor3 = CONFIG.Theme.AccentGlow
+            onlineDot.BackgroundColor3 = Color3.fromRGB(75, 223, 132)
         end
-        task.spawn(function()
-            while not STATE.Unloaded and onlineCount.Parent do
-                updateActiveUsers()
-                task.wait(60)
-            end
-        end)
+        updateServerPlayerCount()
+        Utils.Track(Services.Players.PlayerAdded:Connect(updateServerPlayerCount))
+        Utils.Track(Services.Players.PlayerRemoving:Connect(function()
+            task.defer(updateServerPlayerCount)
+        end))
         onlineCount.TextXAlignment = Enum.TextXAlignment.Left
         badge.Position = UDim2.fromOffset(65, 0)
         badge.Size = UDim2.fromOffset(174, 34)
@@ -4985,13 +4989,22 @@ function UI.Build()
             wrapper.Position = UDim2.new(0.5, -418 * UI.MobileBaseScale, 0.5, -260 * UI.MobileBaseScale)
         end
         applyResponsiveLayout()
-        local lastView = Vector2.zero
-        Utils.Track(Services.RunService.RenderStepped:Connect(function()
-            if not mobileTouch or STATE.Unloaded then return end
-            local cam = workspace.CurrentCamera
-            local v = cam and cam.ViewportSize
-            if v and v ~= lastView then lastView = v; applyResponsiveLayout() end
-        end))
+        -- Viewport changes are rare: poll at low frequency instead of every frame.
+        task.spawn(function()
+            local lastView = Vector2.zero
+            while not STATE.Unloaded and wrapper.Parent do
+                if mobileTouch then
+                    local cam = workspace.CurrentCamera
+                    local v = cam and cam.ViewportSize
+                    if v and v ~= lastView then
+                        lastView = v
+                        applyResponsiveLayout()
+                    end
+                end
+                task.wait(0.4)
+            end
+        end)
+
 
 
         -- ANGEL HALO CROWN BAR ON TOP OF UI (sharp golden halo bar, 0px radius)
@@ -5010,13 +5023,14 @@ function UI.Build()
         mw.Size = UDim2.fromScale(1, 1); mw.ClipsDescendants = true; mw.Active = true; mw.ZIndex = 2
         UI.MainStroke = UI.AddSharpPanel(mw, CONFIG.Theme.BgMain, CONFIG.Theme.Border, 1.5, 0.03)
         UI.MainWindow = mw
+        -- Reference uses a solid, warm black surface; no dot/glass overlay.
         if mobileTouch then
             local mobileBtn = Instance.new("TextButton", ScreenGui)
             mobileBtn.Name = "PanpaMobileMenu"
             mobileBtn.AnchorPoint = Vector2.new(1, 0.5)
             mobileBtn.Position = UDim2.new(1, -10, 0.38, 0)
             mobileBtn.Size = UDim2.fromOffset(48, 34)
-            mobileBtn.BackgroundColor3 = Color3.fromRGB(15, 67, 136)
+            mobileBtn.BackgroundColor3 = Color3.fromRGB(168, 127, 56)
             mobileBtn.TextColor3 = Color3.new(1, 1, 1)
             mobileBtn.Font = Enum.Font.GothamBold
             mobileBtn.TextSize = 10
@@ -5035,7 +5049,7 @@ function UI.Build()
             aimBtn.AnchorPoint = Vector2.new(1, 0.5)
             aimBtn.Position = UDim2.new(1, -10, 0.57, 0)
             aimBtn.Size = UDim2.fromOffset(58, 42)
-            aimBtn.BackgroundColor3 = Color3.fromRGB(25, 88, 162)
+            aimBtn.BackgroundColor3 = Color3.fromRGB(138, 107, 54)
             aimBtn.BackgroundTransparency = 0.12
             aimBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
             aimBtn.Text = "AIM"
@@ -5045,14 +5059,14 @@ function UI.Build()
             aimBtn.Active = true
             Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 10)
             local aimStroke = Instance.new("UIStroke", aimBtn)
-            aimStroke.Color = Color3.fromRGB(92, 175, 255)
+            aimStroke.Color = Color3.fromRGB(241, 206, 135)
             aimStroke.Thickness = 1.5
             local aimTouch = nil
             local function setMobileAim(held)
                 STATE.MobileAimHeld = held and not STATE.MenuOpen and (STATE.Aimbot or STATE.RageMode) or false
                 aimBtn.BackgroundColor3 = STATE.MobileAimHeld
                     and Color3.fromRGB(30, 166, 116)
-                    or Color3.fromRGB(25, 88, 162)
+                    or Color3.fromRGB(138, 107, 54)
             end
             aimBtn.InputBegan:Connect(function(input)
                 if input.UserInputType == Enum.UserInputType.Touch then
@@ -5073,6 +5087,10 @@ function UI.Build()
                     aimTouch = nil
                     setMobileAim(false)
                 end
+            end)
+            LocalPlayer.CharacterRemoving:Connect(function()
+                aimTouch = nil
+                setMobileAim(false)
             end)
             UI.MobileAimButton = aimBtn
             UI.SetMobileAim = setMobileAim
@@ -5105,10 +5123,10 @@ function UI.Build()
         local title = Instance.new("TextLabel", topBar)
         title.Position = UDim2.fromOffset(26, 0); title.Size = UDim2.fromOffset(174, 46); title.BackgroundTransparency = 1
         title.Font = Enum.Font.GothamBlack; title.TextSize = 17; title.TextXAlignment = Enum.TextXAlignment.Left
-        title.TextColor3 = CONFIG.Theme.TextMain; title.Text = "PROJECT PANPA"; title.ZIndex = 5
+        title.TextColor3 = CONFIG.Theme.TextMain; title.Text = "PROJECT PANPA / LICENSE"; title.TextSize = 13; title.Size = UDim2.fromOffset(235, 46); title.ZIndex = 5
 
         local tierTag = Instance.new("TextLabel", topBar)
-        tierTag.Position = UDim2.fromOffset(210, 13); tierTag.Size = UDim2.fromOffset(56, 20)
+        tierTag.Position = UDim2.fromOffset(265, 13); tierTag.Size = UDim2.fromOffset(56, 20)
         tierTag.Font = Enum.Font.GothamBlack; tierTag.TextSize = 10; tierTag.Text = STATE.KeyTier
         tierTag.TextColor3 = CONFIG.Theme.AccentGlow; tierTag.ZIndex = 5
         UI.TierBadgeStroke = UI.AddSharpPanel(tierTag, CONFIG.Theme.BgControl, CONFIG.Theme.Accent, 1, 0)
@@ -5117,7 +5135,7 @@ function UI.Build()
         UI.StatusLabel = Instance.new("TextLabel", topBar)
         UI.StatusLabel.Position = UDim2.new(1, -245, 0, 0); UI.StatusLabel.Size = UDim2.fromOffset(195, 46); UI.StatusLabel.BackgroundTransparency = 1
         UI.StatusLabel.Font = Enum.Font.GothamBold; UI.StatusLabel.TextSize = 11; UI.StatusLabel.TextXAlignment = Enum.TextXAlignment.Right
-        UI.StatusLabel.TextColor3 = CONFIG.Theme.Accent; UI.StatusLabel.Text = "ROLE: UNKNOWN"; UI.StatusLabel.ZIndex = 5
+        UI.StatusLabel.TextColor3 = CONFIG.Theme.Accent; UI.StatusLabel.Text = "SYSTEM ONLINE"; UI.StatusLabel.ZIndex = 5
 
         local closeBtn = Instance.new("TextButton", topBar)
         closeBtn.Position = UDim2.new(1, -40, 0, 9); closeBtn.Size = UDim2.fromOffset(28, 28)
@@ -5156,6 +5174,10 @@ function UI.Build()
         UI.NavIndicator = Instance.new("Frame", leftNav)
         UI.NavIndicator.Size = UDim2.fromOffset(3, 38); UI.NavIndicator.Position = UDim2.fromOffset(0, 10)
         UI.NavIndicator.BackgroundColor3 = CONFIG.Theme.Accent; UI.NavIndicator.BorderSizePixel = 0; UI.NavIndicator.ZIndex = 6
+        local navGold = Instance.new("UIGradient", UI.NavIndicator)
+        navGold.Rotation = 90
+        navGold.Color = ColorSequence.new(Color3.fromRGB(255, 239, 128), Color3.fromRGB(218, 139, 37))
+
 
         UI.NavButtonsContainer = Instance.new("Frame", leftNav)
         UI.NavButtonsContainer.Size = UDim2.new(1, 0, 1, -74); UI.NavButtonsContainer.BackgroundTransparency = 1; UI.NavButtonsContainer.ZIndex = 4
@@ -5340,7 +5362,7 @@ function UI.RenderContent()
         local gPad = Instance.new("UIPadding", gridCard)
         gPad.PaddingTop = UDim.new(0, 8); gPad.PaddingBottom = UDim.new(0, 8); gPad.PaddingLeft = UDim.new(0, 8); gPad.PaddingRight = UDim.new(0, 8)
 
-        local orderKeys = { "Demon", "Midnight", "Angel", "Cyber", "Amethyst", "Emerald" }
+        local orderKeys = { "Champagne" }
         for i, tk in ipairs(orderKeys) do
             local td = THEMES[tk]
             local sel = (STATE.ActiveTheme == tk)
@@ -5589,24 +5611,40 @@ do
         end)
     end
 
+    local menuTransition = nil
     function UI.SetMenuOpen(open, instant)
+        open = not not open
         if STATE.MenuOpen == open and not instant then return end
-        -- A second toggle during an animation should still be accepted.
-        IsAnim = false
         STATE.MenuOpen = open
         if open and UI.SetMobileAim then UI.SetMobileAim(false) end
         if UI.InputBlocker then UI.InputBlocker.Modal = open end
         UI.ApplyMouseState(open)
-        if instant then UI.Wrapper.Visible = open; UI.WindowScale.Scale = open and (UI.MobileBaseScale or 1) or (UI.MobileBaseScale or 1) * 0.92; return end
-        IsAnim = true
-        if open then
-            UI.Wrapper.Visible = true; UI.WindowScale.Scale = (UI.MobileBaseScale or 1) * 0.92
-            local tw = UI.PlayTween(UI.WindowScale, 0.2, { Scale = UI.MobileBaseScale or 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out); tw.Completed:Wait()
-        else
-            local tw = UI.PlayTween(UI.WindowScale, 0.14, { Scale = (UI.MobileBaseScale or 1) * 0.92 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In); tw.Completed:Wait()
-            UI.Wrapper.Visible = false
+        if menuTransition then
+            pcall(function() menuTransition:Cancel() end)
+            menuTransition = nil
         end
-        IsAnim = false
+        local base = UI.MobileBaseScale or 1
+        if instant then
+            UI.Wrapper.Visible = open
+            UI.WindowScale.Scale = open and base or base * 0.92
+            return
+        end
+        if open then UI.Wrapper.Visible = true end
+        -- Never wait on Completed:Wait(): interrupted tweens used to lock touch UI.
+        local target = open and base or base * 0.92
+        local tw = UI.PlayTween(UI.WindowScale, open and 0.14 or 0.1,
+            { Scale = target }, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        menuTransition = tw
+        if tw then
+            tw.Completed:Connect(function()
+                if menuTransition ~= tw then return end
+                menuTransition = nil
+                UI.Wrapper.Visible = STATE.MenuOpen
+            end)
+        else
+            UI.WindowScale.Scale = target
+            UI.Wrapper.Visible = open
+        end
     end
 end
 
@@ -5862,20 +5900,25 @@ local function startMainRuntime()
         normalizeCameraCFrame(Camera)
         if STATE.CameraFOVEnabled then Camera.FieldOfView = STATE.CameraFOV end
         -- Mouse unlock is centralized in Demon_MouseUnlock to avoid duplicate per-frame writes.
-        local themeCol = Utils.GetThemeColor(0)
-        if UI.HeaderAccentLine then UI.HeaderAccentLine.BackgroundTransparency = 1 end
-        if UI.FpsAccentStripe then UI.FpsAccentStripe.BackgroundColor3 = themeCol end
-        if UI.BrandStripe then UI.BrandStripe.BackgroundColor3 = themeCol end
-        if UI.FpsBadgeStroke then UI.FpsBadgeStroke.Color = STATE.RainbowTheme and themeCol or CONFIG.Theme.Border end
-        UI.ActiveBadge.TextColor3 = themeCol
-        UI.NavIndicator.BackgroundColor3 = themeCol; UI.ContentScroll.ScrollBarImageColor3 = themeCol; UI.FOVStroke.Color = themeCol
-        UI.UpdateCrosshair(themeCol, dt)
-        UI.UpdateSquareWaveBars(dt)
-
-        for _, nb in ipairs(UI.NavButtons) do
-            local isSel = (nb.Index == UI.SelectedCatIndex)
-            nb.Btn.TextColor3 = isSel and CONFIG.Theme.TextMain or CONFIG.Theme.TextDim
-            nb.Btn.BackgroundColor3 = isSel and CONFIG.Theme.BgCard or CONFIG.Theme.BgSidebar
+        -- Limit decorative UI redraw to 12.5Hz on touch devices.
+        UI.MobileUiAccum = (UI.MobileUiAccum or 0) + dt
+        if not Services.UserInputService.TouchEnabled or UI.MobileUiAccum >= 0.08 then
+            UI.MobileUiAccum = 0
+            local themeCol = Utils.GetThemeColor(0)
+            if UI.HeaderAccentLine then UI.HeaderAccentLine.BackgroundTransparency = 1 end
+            if UI.FpsAccentStripe then UI.FpsAccentStripe.BackgroundColor3 = themeCol end
+            if UI.BrandStripe then UI.BrandStripe.BackgroundColor3 = themeCol end
+            if UI.FpsBadgeStroke then UI.FpsBadgeStroke.Color = Color3.fromRGB(195, 146, 55) end
+            UI.ActiveBadge.TextColor3 = themeCol
+            UI.NavIndicator.BackgroundColor3 = themeCol; UI.ContentScroll.ScrollBarImageColor3 = themeCol; UI.FOVStroke.Color = themeCol
+            UI.UpdateCrosshair(themeCol, dt)
+            UI.UpdateSquareWaveBars(dt)
+    
+            for _, nb in ipairs(UI.NavButtons) do
+                local isSel = (nb.Index == UI.SelectedCatIndex)
+                nb.Btn.TextColor3 = isSel and CONFIG.Theme.TextMain or CONFIG.Theme.TextDim
+                nb.Btn.BackgroundColor3 = isSel and CONFIG.Theme.BgCard or CONFIG.Theme.BgSidebar
+            end
         end
 
         FpsFrames += 1; FpsAccum += dt
@@ -6091,43 +6134,51 @@ local function startMainRuntime()
     if STATE.Fullbright then World.ApplyLightingSettings() end
     if LocalPlayer.Character then bindLocalCharacter(LocalPlayer.Character) end
 
-    -- PANPA glass refresh: remove duplicate decorative strokes and recolor every theme switch.
-    local function panpaGlass(root)
+    -- Unified reference-inspired solid dashboard styling for all dynamically built controls.
+    local function panpaDashboard(root)
         if not root then return end
-        local theme = CONFIG.Theme
         for _, obj in ipairs(root:GetDescendants()) do
             if obj:IsA("GuiObject") then
                 obj.BorderSizePixel = 0
-                local isControl = obj:IsA("TextButton") or obj:IsA("ImageButton")
-                local h = obj.AbsoluteSize.Y
-                if h >= 12 and obj.BackgroundTransparency < 1 then
-                    local corner = obj:FindFirstChildOfClass("UICorner")
-                    if not corner then corner = Instance.new("UICorner"); corner.Parent = obj end
-                    corner.CornerRadius = UDim.new(0, isControl and math.min(16, math.floor(h/2)) or math.min(18, math.floor(h/2)))
-                end
-                for _, ch in ipairs(obj:GetChildren()) do
-                    if ch:IsA("UIStroke") and (ch.Name == "PANPA_GlassStroke" or ch.Name == "DemonGlassStroke") then
-                        ch.Color = theme.Border
-                        ch.Transparency = 0.66
-                        ch.Thickness = 0.8
-                    elseif ch:IsA("UIGradient") and ch.Name == "PANPA_PearlGradient" then
-                        ch.Color = ColorSequence.new(theme.AccentGlow, theme.Accent)
-                        ch.Transparency = NumberSequence.new(0.87)
+                if obj.BackgroundTransparency < 0.96 then
+                    obj.BackgroundTransparency = 0
+                    if obj:IsA("TextButton") or obj:IsA("ImageButton") then
+                        local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", obj)
+                        c.CornerRadius = UDim.new(0, 10)
+                    elseif obj:IsA("Frame") then
+                        local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", obj)
+                        c.CornerRadius = UDim.new(0, 13)
                     end
                 end
-                if isControl then obj.AutoButtonColor = false end
+                for _, ch in ipairs(obj:GetChildren()) do
+                    if ch:IsA("UIGradient") and (ch.Name == "DemonGlassGradient" or ch.Name == "PANPA_PearlGradient") then
+                        ch:Destroy()
+                    elseif ch:IsA("UIStroke") and (ch.Name == "PANPA_GlassStroke" or ch.Name == "DemonGlassStroke") then
+                        ch.Color = CONFIG.Theme.Border
+                        ch.Transparency = 0.5
+                        ch.Thickness = 1
+                    end
+                end
+                if obj:IsA("TextButton") and obj.BackgroundTransparency < 0.96 and obj.BackgroundColor3 == CONFIG.Theme.Accent then
+                    local gold = obj:FindFirstChild("PANPA_GoldButton") or Instance.new("UIGradient")
+                    gold.Name = "PANPA_GoldButton"; gold.Rotation = 12
+                    gold.Color = ColorSequence.new(Color3.fromRGB(255, 244, 142), Color3.fromRGB(245, 158, 44))
+                    gold.Parent = obj
+                    obj.TextColor3 = Color3.fromRGB(24, 19, 9)
+                end
+                if obj:IsA("TextButton") or obj:IsA("ImageButton") then obj.AutoButtonColor = false end
             end
         end
     end
-    UI.PanpaRefreshGlass = panpaGlass
+    UI.PanpaRefreshGlass = panpaDashboard
     local oldRenderContent = UI.RenderContent
     UI.RenderContent = function(...)
         local result = oldRenderContent(...)
-        task.defer(function() if not STATE.Unloaded then panpaGlass(UI.MainWindow) end end)
+        task.defer(function() if not STATE.Unloaded then panpaDashboard(UI.MainWindow) end end)
         return result
     end
     UI.RenderNavAndSubTabs(); UI.RenderContent()
-    panpaGlass(UI.MainWindow)
+    panpaDashboard(UI.MainWindow)
     ESP.RebuildRainbowRing(); ESP.RebuildHeadHalo(); World.InitialScan()
     World.RefreshVehicleChams()
     UI.Wrapper.Visible = true; UI.WindowScale.Scale = (UI.MobileBaseScale or 1) * 0.92; UI.ApplyMouseState(true)
