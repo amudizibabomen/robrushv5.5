@@ -2766,8 +2766,12 @@ do
         if not char then return nil end
         local humanoid = char:FindFirstChildOfClass("Humanoid")
         if humanoid and humanoid.SeatPart then
+            -- Seat-specific lock must never fall back to a car part or a torso.
             local seatedHead = char:FindFirstChild("Head")
-            if seatedHead and seatedHead:IsA("BasePart") then return seatedHead end
+            if seatedHead and seatedHead:IsA("BasePart") and seatedHead:IsDescendantOf(char) then
+                return seatedHead
+            end
+            return nil
         end
         if STATE.AimbotPart == "Head" or STATE.RageMode then
             return char:FindFirstChild("Head") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
@@ -2851,6 +2855,11 @@ do
 
     local function getPredPos(target)
         local pos = target.Position
+        -- Vehicle velocity extrapolation frequently pulls the camera onto the
+        -- windshield/mirror. Lock the actual replicated head while seated.
+        local char = target.Parent
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.SeatPart then return pos end
         if not STATE.AimbotPrediction then return pos end
 
         local factor = STATE.AutoPingPrediction and Utils.GetPingSeconds() or STATE.PredictionAmount
@@ -2858,8 +2867,6 @@ do
 
         -- Seated humanoid body parts can report jittery/stale velocities.
         -- The seat's vehicle assembly gives a more stable travel velocity.
-        local char = target.Parent
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
         local seat = hum and hum.SeatPart
         local velocity = target.AssemblyLinearVelocity
         if seat and seat:IsA("BasePart") then
