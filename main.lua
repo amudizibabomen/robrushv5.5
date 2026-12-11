@@ -176,6 +176,19 @@ local THEMES = {
 
 local LOCALE = {
     TR = {
+        GalleryTitle = "SİLAH KAPLAMALARI • YEREL ÖNİZLEME",
+        GalleryEmpty = "Silah önizlemesi için bir silah kuşan.",
+        LocalSuffix = "(YEREL)",
+        MobileMenu = "MENÜ",
+        ActionApply = "UYGULA",
+        ActionReset = "SIFIRLA",
+        ActionSave = "KAYDET",
+        ActionScan = "TARA",
+        ActionRun = "ÇALIŞTIR",
+        WhitelistYes = "İZİN VERİLEN",
+        WhitelistFriend = "ARKADAŞ",
+        WhitelistTarget = "HEDEF",
+        SavedToast = "Kaydedildi",
         VehicleChamsEnabled = "Araç Chams (Duvar Arkası)",
         VehicleChamsTransparency = "Araç saydamlığı",
         SelectLang = "DİL SEÇİN",
@@ -331,6 +344,19 @@ local LOCALE = {
         RescanWorld = "Haritayı Yeniden Tara",
     },
     EN = {
+        GalleryTitle = "WEAPON SKINS • LOCAL PREVIEW",
+        GalleryEmpty = "Equip a weapon to show previews.",
+        LocalSuffix = "(LOCAL)",
+        MobileMenu = "MENU",
+        ActionApply = "APPLY",
+        ActionReset = "RESET",
+        ActionSave = "SAVE",
+        ActionScan = "SCAN",
+        ActionRun = "RUN",
+        WhitelistYes = "WHITELISTED",
+        WhitelistFriend = "AUTO FRIEND",
+        WhitelistTarget = "TARGET",
+        SavedToast = "Saved",
         VehicleChamsEnabled = "Vehicle Chams (Through Walls)",
         VehicleChamsTransparency = "Araç saydamlığı",
         SelectLang = "SELECT LANGUAGE",
@@ -485,6 +511,19 @@ local LOCALE = {
         RescanWorld = "Rescan World & Items",
     },
     AR = {
+        GalleryTitle = "مظاهر الأسلحة • معاينة محلية",
+        GalleryEmpty = "جهّز سلاحًا لعرض المعاينة.",
+        LocalSuffix = "(محلي)",
+        MobileMenu = "القائمة",
+        ActionApply = "تطبيق",
+        ActionReset = "إعادة",
+        ActionSave = "حفظ",
+        ActionScan = "فحص",
+        ActionRun = "تشغيل",
+        WhitelistYes = "مسموح",
+        WhitelistFriend = "صديق",
+        WhitelistTarget = "هدف",
+        SavedToast = "تم الحفظ",
         VehicleChamsEnabled = "إظهار المركبات عبر الجدران",
         VehicleChamsTransparency = "Araç saydamlığı",
         SelectLang = "اختر اللغة",
@@ -812,12 +851,12 @@ local STATE = {
     ChamsTransparency = 0.45,
     LockerESP = false,
     PlayerMaxDist = 1500,
-    ShowHealthArmor = true,
+    ShowHealthArmor = false,
     ShowWeaponIcon = true,
     ShowItemValue = false,
     ShowRole = true,
     ShowCash = false,
-    HexBars = true,
+    HexBars = false,
     RainbowRing = false,
     Fullbright = false,
 
@@ -4109,7 +4148,7 @@ local function getCategories()
                 { Type = "Toggle", Key = "PlayerESP", NameKey = "PlayerESP" },
                 { Type = "Toggle", Key = "BoxESP", NameKey = "BoxESP" },
                 { Type = "Toggle", Key = "ShowRole", NameKey = "ShowRole" },
-                { Type = "Toggle", Key = "ShowHealthArmor", NameKey = "ShowHealthArmor" },
+
                 { Type = "Toggle", Key = "ShowWeaponIcon", NameKey = "ShowWeaponIcon" },
                 { Type = "Toggle", Key = "Snaplines", NameKey = "Snaplines" },
                 { Type = "Cycle", Key = "SnaplineOrigin", NameKey = "SnaplineOrigin", Options = { "Bottom", "Center", "Top" } },
@@ -4140,7 +4179,7 @@ local function getCategories()
             { Type = "Toggle", Key = "AspectRatioEnabled", NameKey = "AspectRatioEnabled" },
             { Type = "Slider", Key = "AspectRatio", NameKey = "AspectRatio", Min = 0.60, Max = 1.60, Step = 0.05, Suffix = "" },
             { Type = "Toggle", Key = "Fullbright", NameKey = "Fullbright", OnToggle = function(v) STATE.Fullbright = v; World.ApplyLightingSettings() end },
-            { Type = "Toggle", Key = "HexBars", NameKey = "HexBars" },
+
         }
         if isGod then
             table.insert(camHudItems, { Type = "Toggle", Key = "RainbowRing", NameKey = "RainbowRing", OnToggle = function(v) STATE.RainbowRing = v; ESP.RebuildRainbowRing() end })
@@ -4213,8 +4252,8 @@ local function getCategories()
                         { Type = "Toggle", Key = "AntiAFK", NameKey = "AntiAFK" },
                         { Type = "Toggle", Key = "AutoWhitelistFriends", NameKey = "AutoWhitelistFriends" },
                         { Type = "Toggle", Key = "AutoReexecute", NameKey = "AutoReexecute" },
-                        { Type = "Action", NameKey = "SaveCfg", ActionText = "SAVE", Callback = function() Utils.SaveConfig(); Utils.ShowToast("Saved", CONFIG.Theme.Success) end },
-                        { Type = "Action", NameKey = "RescanWorld", ActionText = "SCAN", Callback = function()
+                        { Type = "Action", NameKey = "SaveCfg", ActionText = "ActionSave", Callback = function() Utils.SaveConfig(); Utils.ShowToast(Utils.T("SavedToast"), CONFIG.Theme.Success) end },
+                        { Type = "Action", NameKey = "RescanWorld", ActionText = "ActionScan", Callback = function()
                             table.clear(Caches.Loadout); table.clear(Caches.Cash)
                             Utils.BuildItemRegistryAsync(); World.InitialScan()
                             Utils.ShowToast("Scan started", CONFIG.Theme.Accent)
@@ -4242,8 +4281,8 @@ local function getCategories()
             NameKey = "SubSkin",
             IsSkinTab = true,
             Items = {
-                { Type = "Action", NameKey = "ApplySkinNow", ActionText = "APPLY", Callback = function() SkinMod.Apply(STATE.SkinPreset) end },
-                { Type = "Action", NameKey = "ResetSkin", ActionText = "RESET", Callback = function() STATE.SkinPreset = "Off"; SkinMod.RestoreOriginal(); Utils.SaveConfig(); UI.RenderContent() end },
+                { Type = "Action", NameKey = "ApplySkinNow", ActionText = "ActionApply", Callback = function() SkinMod.Apply(STATE.SkinPreset) end },
+                { Type = "Action", NameKey = "ResetSkin", ActionText = "ActionReset", Callback = function() STATE.SkinPreset = "Off"; SkinMod.RestoreOriginal(); Utils.SaveConfig(); UI.RenderContent() end },
             }
         })
     end
@@ -4369,7 +4408,7 @@ local function verifyLicense(raw)
     if not uid:match("^%d+$") then return nil, "Invalid Roblox user ID." end
     local requestFn = (syn and syn.request) or http_request or request
     if type(requestFn) ~= "function" then return nil, "HTTPS POST is unavailable in this client." end
-    local payload = { redeem_key = key, roblox_user_id = uid, timestamp = os.time(), nonce = Services.HttpService:GenerateGUID(false) }
+    local payload = { redeem_key = key, roblox_user_id = uid, timestamp = os.time(), nonce = Services.HttpService:GenerateGUID(false), game = "rob_rush", place_id = game.PlaceId }
     local ok, response = pcall(requestFn, { Url = LICENSE_URL, Method = "POST", Headers = { ["Content-Type"] = "application/json" }, Body = Services.HttpService:JSONEncode(payload) })
     if not ok or type(response) ~= "table" then return nil, "Could not reach license server." end
     local status = tonumber(response.StatusCode or response.Status) or 0
@@ -4386,6 +4425,9 @@ local function verifyLicense(raw)
         if status == 429 then return nil, "Rate limit reached. Please wait and retry." end
         if status == 403 and tostring(data.error or ""):lower():find("bound") then return nil, "This key is bound to another Roblox account." end
         return nil, tostring(data.error or data.status or ("Verification failed (HTTP " .. status .. ")"))
+    end
+    if data.valid ~= false and data.game ~= "rob_rush" then
+        return nil, "License server did not confirm the correct game."
     end
     if data.roblox_user_id ~= uid or (data.plan ~= "BASIC" and data.plan ~= "PRO" and data.plan ~= "GOD") or data.status ~= "Active" or type(data.account_id) ~= "string" then
         return nil, "License response failed validation."
@@ -4707,10 +4749,32 @@ function UI.Build()
         badge.Position = UDim2.fromOffset(14, 0); badge.Size = UDim2.fromOffset(157, 34); badge.BackgroundTransparency = 1
         badge.Font = Enum.Font.GothamBlack; badge.TextSize = 11; badge.TextXAlignment = Enum.TextXAlignment.Left; badge.TextTruncate = Enum.TextTruncate.AtEnd
         badge.TextColor3 = CONFIG.Theme.Accent; badge.Text = "PROJECT PANPA"
+        -- Online usage count requires a trusted backend endpoint.
+        -- Show unknown instead of inventing a number.
+        fpsBadge.Size = UDim2.fromOffset(320, 34)
+        local onlineDot = Instance.new("Frame", fpsBadge)
+        onlineDot.Name = "ActiveUsersDot"
+        onlineDot.Size = UDim2.fromOffset(7, 7)
+        onlineDot.Position = UDim2.fromOffset(11, 13)
+        onlineDot.BackgroundColor3 = Color3.fromRGB(57, 225, 107)
+        onlineDot.BorderSizePixel = 0
+        Instance.new("UICorner", onlineDot).CornerRadius = UDim.new(1, 0)
+        local onlineCount = Instance.new("TextLabel", fpsBadge)
+        onlineCount.Name = "ActiveUsersCount"
+        onlineCount.BackgroundTransparency = 1
+        onlineCount.Position = UDim2.fromOffset(23, 0)
+        onlineCount.Size = UDim2.fromOffset(37, 34)
+        onlineCount.Font = Enum.Font.GothamBold
+        onlineCount.TextSize = 11
+        onlineCount.TextColor3 = Color3.fromRGB(57, 225, 107)
+        onlineCount.Text = "—"
+        onlineCount.TextXAlignment = Enum.TextXAlignment.Left
+        badge.Position = UDim2.fromOffset(65, 0)
+        badge.Size = UDim2.fromOffset(174, 34)
         UI.ActiveBadge = badge
 
         UI.FpsLabel = Instance.new("TextLabel", fpsBadge)
-        UI.FpsLabel.Position = UDim2.fromOffset(176, 0); UI.FpsLabel.Size = UDim2.fromOffset(65, 34); UI.FpsLabel.BackgroundTransparency = 1
+        UI.FpsLabel.Position = UDim2.fromOffset(244, 0); UI.FpsLabel.Size = UDim2.fromOffset(65, 34); UI.FpsLabel.BackgroundTransparency = 1
         UI.FpsLabel.Font = Enum.Font.GothamBold; UI.FpsLabel.TextSize = 11; UI.FpsLabel.TextXAlignment = Enum.TextXAlignment.Right
         UI.FpsLabel.TextColor3 = CONFIG.Theme.TextMain; UI.FpsLabel.Text = "FPS: 60"
 
@@ -4857,6 +4921,28 @@ function UI.Build()
         wrapper.Name = Utils.RandomTag(10); wrapper.Size = UDim2.fromOffset(836, 520); wrapper.Position = UDim2.new(0.5, -418, 0.5, -260)
         wrapper.BackgroundTransparency = 1; wrapper.ClipsDescendants = false; wrapper.Active = true
         UI.Wrapper = wrapper; UI.WindowScale = Instance.new("UIScale", wrapper); UI.WindowScale.Scale = 1
+        -- Mobile: fit the desktop canvas into the current viewport.
+        local mobileTouch = Services.UserInputService.TouchEnabled
+        local function applyResponsiveLayout()
+            local cam = workspace.CurrentCamera
+            local view = cam and cam.ViewportSize or Vector2.new(1280, 720)
+            local availableW = math.max(180, view.X - (mobileTouch and 16 or 36))
+            local availableH = math.max(160, view.Y - (mobileTouch and 16 or 36))
+            local scale = math.min(1, availableW / 836, availableH / 520)
+            if mobileTouch then scale = math.min(scale, 0.98) end
+            UI.MobileBaseScale = math.clamp(scale, 0.24, 1)
+            if UI.WindowScale then UI.WindowScale.Scale = UI.MobileBaseScale end
+            wrapper.Position = UDim2.new(0.5, -418 * UI.MobileBaseScale, 0.5, -260 * UI.MobileBaseScale)
+        end
+        applyResponsiveLayout()
+        local lastView = Vector2.zero
+        Utils.Track(Services.RunService.RenderStepped:Connect(function()
+            if not mobileTouch or STATE.Unloaded then return end
+            local cam = workspace.CurrentCamera
+            local v = cam and cam.ViewportSize
+            if v and v ~= lastView then lastView = v; applyResponsiveLayout() end
+        end))
+
 
         -- ANGEL HALO CROWN BAR ON TOP OF UI (sharp golden halo bar, 0px radius)
         local haloHolder = Instance.new("Frame", wrapper)
@@ -4874,6 +4960,25 @@ function UI.Build()
         mw.Size = UDim2.fromScale(1, 1); mw.ClipsDescendants = true; mw.Active = true; mw.ZIndex = 2
         UI.MainStroke = UI.AddSharpPanel(mw, CONFIG.Theme.BgMain, CONFIG.Theme.Border, 1.5, 0.03)
         UI.MainWindow = mw
+        if mobileTouch then
+            local mobileBtn = Instance.new("TextButton", ScreenGui)
+            mobileBtn.Name = "PanpaMobileMenu"
+            mobileBtn.AnchorPoint = Vector2.new(1, 0.5)
+            mobileBtn.Position = UDim2.new(1, -12, 0.5, 0)
+            mobileBtn.Size = UDim2.fromOffset(62, 44)
+            mobileBtn.BackgroundColor3 = Color3.fromRGB(15, 67, 136)
+            mobileBtn.TextColor3 = Color3.new(1, 1, 1)
+            mobileBtn.Font = Enum.Font.GothamBold
+            mobileBtn.TextSize = 12
+            mobileBtn.Text = Utils.T("MobileMenu")
+            mobileBtn.ZIndex = 80
+            Instance.new("UICorner", mobileBtn).CornerRadius = UDim.new(0, 12)
+            mobileBtn.MouseButton1Click:Connect(function()
+                if UI.SetMenuOpen then UI.SetMenuOpen(not STATE.MenuOpen, false) end
+            end)
+            UI.MobileToggle = mobileBtn
+        end
+
 
         local ib = Instance.new("TextButton", mw); ib.Size = UDim2.fromScale(1, 1); ib.BackgroundTransparency = 1; ib.Text = ""; ib.AutoButtonColor = false; ib.Modal = true; ib.Active = true; ib.ZIndex = 1
         UI.InputBlocker = ib
@@ -5084,9 +5189,9 @@ function UI.RenderContent()
 
                 local function syncBtn()
                     local uidKey = tostring(plr.UserId)
-                    if STATE.WhitelistedPlayers[uidKey] == true then pBtn.Text = "WHITELISTED"; pBtn.TextColor3 = CONFIG.Theme.Success; pBtnSt.Color = CONFIG.Theme.Success
-                    elseif STATE.AutoWhitelistFriends and (STATE.AutoFriendCache[plr.UserId] == true) then pBtn.Text = "AUTO FRIEND"; pBtn.TextColor3 = CONFIG.Theme.Accent; pBtnSt.Color = CONFIG.Theme.Accent
-                    else pBtn.Text = "TARGET"; pBtn.TextColor3 = CONFIG.Theme.Danger; pBtnSt.Color = CONFIG.Theme.Danger end
+                    if STATE.WhitelistedPlayers[uidKey] == true then pBtn.Text = Utils.T("WhitelistYes"); pBtn.TextColor3 = CONFIG.Theme.Success; pBtnSt.Color = CONFIG.Theme.Success
+                    elseif STATE.AutoWhitelistFriends and (STATE.AutoFriendCache[plr.UserId] == true) then pBtn.Text = Utils.T("WhitelistFriend"); pBtn.TextColor3 = CONFIG.Theme.Accent; pBtnSt.Color = CONFIG.Theme.Accent
+                    else pBtn.Text = Utils.T("WhitelistTarget"); pBtn.TextColor3 = CONFIG.Theme.Danger; pBtnSt.Color = CONFIG.Theme.Danger end
                 end
                 syncBtn()
                 pBtn.MouseButton1Click:Connect(function()
@@ -5275,7 +5380,7 @@ function UI.RenderContent()
             elseif item.Type == "Cycle" then
                 rightTextBtn.Text = tostring(STATE[item.Key]); rightTextBtn.TextColor3 = CONFIG.Theme.TextMain
             elseif item.Type == "Action" then
-                rightTextBtn.Text = item.ActionText or "RUN"; rightTextBtn.TextColor3 = CONFIG.Theme.AccentGlow
+                rightTextBtn.Text = Utils.T(item.ActionText or "ActionRun"); rightTextBtn.TextColor3 = CONFIG.Theme.AccentGlow
             end
         end
 
@@ -5392,13 +5497,13 @@ do
         STATE.MenuOpen = open
         if UI.InputBlocker then UI.InputBlocker.Modal = open end
         UI.ApplyMouseState(open)
-        if instant then UI.Wrapper.Visible = open; UI.WindowScale.Scale = open and 1 or 0.92; return end
+        if instant then UI.Wrapper.Visible = open; UI.WindowScale.Scale = open and (UI.MobileBaseScale or 1) or (UI.MobileBaseScale or 1) * 0.92; return end
         IsAnim = true
         if open then
-            UI.Wrapper.Visible = true; UI.WindowScale.Scale = 0.92
-            local tw = UI.PlayTween(UI.WindowScale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out); tw.Completed:Wait()
+            UI.Wrapper.Visible = true; UI.WindowScale.Scale = (UI.MobileBaseScale or 1) * 0.92
+            local tw = UI.PlayTween(UI.WindowScale, 0.2, { Scale = UI.MobileBaseScale or 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out); tw.Completed:Wait()
         else
-            local tw = UI.PlayTween(UI.WindowScale, 0.14, { Scale = 0.92 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In); tw.Completed:Wait()
+            local tw = UI.PlayTween(UI.WindowScale, 0.14, { Scale = (UI.MobileBaseScale or 1) * 0.92 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In); tw.Completed:Wait()
             UI.Wrapper.Visible = false
         end
         IsAnim = false
@@ -5925,8 +6030,8 @@ local function startMainRuntime()
     panpaGlass(UI.MainWindow)
     ESP.RebuildRainbowRing(); ESP.RebuildHeadHalo(); World.InitialScan()
     World.RefreshVehicleChams()
-    UI.Wrapper.Visible = true; UI.WindowScale.Scale = 0.92; UI.ApplyMouseState(true)
-    UI.PlayTween(UI.WindowScale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    UI.Wrapper.Visible = true; UI.WindowScale.Scale = (UI.MobileBaseScale or 1) * 0.92; UI.ApplyMouseState(true)
+    UI.PlayTween(UI.WindowScale, 0.22, { Scale = UI.MobileBaseScale or 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     Utils.ShowToast(Utils.T("LoadedMsg"), CONFIG.Theme.Accent)
 end
 
