@@ -1033,6 +1033,7 @@ function Utils.LoadConfig()
                 end
                 if not THEMES[STATE.ActiveTheme] then STATE.ActiveTheme = "Angel" end
                 if not LOCALE[STATE.Language] then STATE.Language = "TR" end
+                STATE.AimbotMode = "Camera" -- discard any saved Mouse mode
                 STATE.ActiveTheme = "Angel" -- angel halo as main theme on launch
                 STATE.ShowItemValue = false
                 STATE.ShowCash = false
@@ -2897,21 +2898,13 @@ do
             if LockedTarget and LockedTarget.Parent then
                 Caches.LockedPlayer = LockedPlayerRef
                 local aimPos = getPredPos(LockedTarget)
-                if STATE.AimbotMode == "Mouse" and not STATE.RageMode and typeof(mousemoverel) == "function" then
-                    local sp, on = Camera:WorldToViewportPoint(aimPos)
-                    if on and sp.Z > 0 then
-                        local center = Camera.ViewportSize * 0.5
-                        local mult = math.clamp(STATE.AimbotSmooth, 0.08, 1)
-                        mousemoverel((sp.X - center.X) * mult, (sp.Y - center.Y) * mult)
-                    end
+                -- Rob Rush uses camera aiming exclusively (desktop and mobile).
+                local targetCF = CFrame.lookAt(Camera.CFrame.Position, aimPos)
+                if STATE.RageMode or STATE.AimbotSmooth >= 0.99 then
+                    Camera.CFrame = targetCF
                 else
-                    local targetCF = CFrame.lookAt(Camera.CFrame.Position, aimPos)
-                    if STATE.RageMode or STATE.AimbotSmooth >= 0.99 then
-                        Camera.CFrame = targetCF
-                    else
-                        local alpha = math.clamp(1 - math.exp(-STATE.AimbotSmooth * dt * 60), 0.08, 1)
-                        Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
-                    end
+                    local alpha = math.clamp(1 - math.exp(-STATE.AimbotSmooth * dt * 60), 0.08, 1)
+                    Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
                 end
                 local tHum = LockedTarget.Parent:FindFirstChildOfClass("Humanoid")
                 if tHum then
@@ -4074,7 +4067,6 @@ local function getCategories()
     STATE.RageAutoFire = false
     for _, it in ipairs({
         { Type = "Cycle", Key = "AimbotPart", NameKey = "AimbotPart", Options = { "Head", "Nearest", "UpperTorso", "HumanoidRootPart" } },
-        { Type = "Cycle", Key = "AimbotMode", NameKey = "AimbotMode", Options = { "Camera", "Mouse" } },
         { Type = "Cycle", Key = "AimbotPriority", NameKey = "AimbotPriority", Options = { "Crosshair", "Distance", "LowestHP" } },
         { Type = "Toggle", Key = "AimbotSticky", NameKey = "AimbotSticky" },
         { Type = "Toggle", Key = "AimbotPrediction", NameKey = "AimbotPrediction" },
@@ -4699,6 +4691,10 @@ function UI.Build()
     sessionBar.BackgroundTransparency = 0.18; sessionBar.TextColor3 = Color3.fromRGB(245,225,171)
     sessionBar.Font = Enum.Font.GothamMedium; sessionBar.TextSize = 12
     Instance.new("UICorner", sessionBar).CornerRadius = UDim.new(0, 9)
+    if Services.UserInputService.TouchEnabled then
+        -- Full-width bottom license strip overlaps mobile controls.
+        sessionBar.Visible = false
+    end
     -- UTC epoch countdown: time continues passing even while the game is closed.
     local function parseExpiryUTC(value)
         if type(value) ~= "string" then return nil end
@@ -4742,6 +4738,14 @@ function UI.Build()
         fpsBadge.Text = ""; fpsBadge.AutoButtonColor = false; fpsBadge.Active = true
         UI.FpsBadgeStroke = UI.AddSharpPanel(fpsBadge, CONFIG.Theme.BgMain, CONFIG.Theme.Border, 1, 0.08)
         UI.FpsBadge = fpsBadge
+        if Services.UserInputService.TouchEnabled then
+            -- Keep the badge above the game HUD and shrink its full content.
+            fpsBadge.AnchorPoint = Vector2.new(0, 0)
+            fpsBadge.Position = UDim2.new(0, 8, 0, 125)
+            local mobileBadgeScale = Instance.new("UIScale", fpsBadge)
+            mobileBadgeScale.Scale = 0.62
+            UI.MobileBadgeScale = mobileBadgeScale
+        end
 
         UI.FpsAccentStripe = nil -- No decorative side stripe
 
@@ -4767,7 +4771,43 @@ function UI.Build()
         onlineCount.Font = Enum.Font.GothamBold
         onlineCount.TextSize = 11
         onlineCount.TextColor3 = Color3.fromRGB(57, 225, 107)
-        onlineCount.Text = "—"
+        onlineCount.Text = "N/A"
+        -- Active PANPA users require a server-side session counter.
+        -- Set this to your own authenticated, read-only stats endpoint.
+        local ACTIVE_USERS_URL = ""
+        local function updateActiveUsers()
+            if ACTIVE_USERS_URL == "" then
+                onlineCount.Text = "N/A"
+                onlineDot.BackgroundColor3 = Color3.fromRGB(145, 155, 170)
+                return
+            end
+            local requestFn = (syn and syn.request) or http_request or request
+            if type(requestFn) ~= "function" then return end
+            local ok, res = pcall(requestFn, {
+                Url = ACTIVE_USERS_URL, Method = "GET",
+                Headers = { ["Accept"] = "application/json" }
+            })
+            if not ok or type(res) ~= "table" or tonumber(res.StatusCode or res.Status) ~= 200 then
+                onlineCount.Text = "N/A"
+                return
+            end
+            local decodedOk, data = pcall(function()
+                return Services.HttpService:JSONDecode(res.Body or "")
+            end)
+            local count = decodedOk and type(data) == "table" and tonumber(data.active_users)
+            if count and count >= 0 and count < 10000000 and count % 1 == 0 then
+                onlineCount.Text = tostring(count)
+                onlineDot.BackgroundColor3 = Color3.fromRGB(57, 225, 107)
+            else
+                onlineCount.Text = "N/A"
+            end
+        end
+        task.spawn(function()
+            while not STATE.Unloaded and onlineCount.Parent do
+                updateActiveUsers()
+                task.wait(60)
+            end
+        end)
         onlineCount.TextXAlignment = Enum.TextXAlignment.Left
         badge.Position = UDim2.fromOffset(65, 0)
         badge.Size = UDim2.fromOffset(174, 34)
@@ -4912,7 +4952,9 @@ function UI.Build()
 
         local fov = Instance.new("Frame", ScreenGui); fov.AnchorPoint = Vector2.new(0.5, 0.5); fov.Position = UDim2.fromScale(0.5, 0.5); fov.BackgroundTransparency = 1; fov.Visible = false
         Instance.new("UICorner", fov).CornerRadius = UDim.new(1, 0)
-        UI.FOVCircle = fov; UI.FOVStroke = Instance.new("UIStroke", fov); UI.FOVStroke.Color = CONFIG.Theme.Accent; UI.FOVStroke.Thickness = 1.3; UI.FOVStroke.Transparency = 0.25
+        UI.FOVCircle = fov
+        UI.MobileFOVScale = Services.UserInputService.TouchEnabled and 0.58 or 1
+        UI.FOVStroke = Instance.new("UIStroke", fov); UI.FOVStroke.Color = CONFIG.Theme.Accent; UI.FOVStroke.Thickness = 1.3; UI.FOVStroke.Transparency = 0.25
     end
 
     -- 5. REDESIGNED SHARP COMMAND WINDOW (0px radius everywhere, clean categorized rail, no footer)
@@ -4929,7 +4971,7 @@ function UI.Build()
             local availableW = math.max(180, view.X - (mobileTouch and 16 or 36))
             local availableH = math.max(160, view.Y - (mobileTouch and 16 or 36))
             local scale = math.min(1, availableW / 836, availableH / 520)
-            if mobileTouch then scale = math.min(scale, 0.98) end
+            if mobileTouch then scale = math.min(scale, 0.68) end
             UI.MobileBaseScale = math.clamp(scale, 0.24, 1)
             if UI.WindowScale then UI.WindowScale.Scale = UI.MobileBaseScale end
             wrapper.Position = UDim2.new(0.5, -418 * UI.MobileBaseScale, 0.5, -260 * UI.MobileBaseScale)
@@ -4964,12 +5006,12 @@ function UI.Build()
             local mobileBtn = Instance.new("TextButton", ScreenGui)
             mobileBtn.Name = "PanpaMobileMenu"
             mobileBtn.AnchorPoint = Vector2.new(1, 0.5)
-            mobileBtn.Position = UDim2.new(1, -12, 0.5, 0)
-            mobileBtn.Size = UDim2.fromOffset(62, 44)
+            mobileBtn.Position = UDim2.new(1, -10, 0.38, 0)
+            mobileBtn.Size = UDim2.fromOffset(48, 34)
             mobileBtn.BackgroundColor3 = Color3.fromRGB(15, 67, 136)
             mobileBtn.TextColor3 = Color3.new(1, 1, 1)
             mobileBtn.Font = Enum.Font.GothamBold
-            mobileBtn.TextSize = 12
+            mobileBtn.TextSize = 10
             mobileBtn.Text = Utils.T("MobileMenu")
             mobileBtn.ZIndex = 80
             Instance.new("UICorner", mobileBtn).CornerRadius = UDim.new(0, 12)
@@ -5802,7 +5844,7 @@ local function startMainRuntime()
         end
 
         UI.FOVCircle.Visible = (STATE.Aimbot and not STATE.RageMode) and STATE.ShowFOV
-        if UI.FOVCircle.Visible then UI.FOVCircle.Size = UDim2.fromOffset(STATE.AimbotFOV * 2, STATE.AimbotFOV * 2) end
+        if UI.FOVCircle.Visible then UI.FOVCircle.Size = UDim2.fromOffset(STATE.AimbotFOV * 2 * (UI.MobileFOVScale or 1), STATE.AimbotFOV * 2 * (UI.MobileFOVScale or 1)) end
 
         Combat.StepAimbotAndTrigger(dt)
         applyAspectRatio(Camera)
