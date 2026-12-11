@@ -2842,6 +2842,7 @@ do
 
     local function isAimKeyDown()
         if STATE.RageMode then return true end
+        if Services.UserInputService.TouchEnabled then return STATE.MobileAimHeld == true end
         local k = STATE.AimbotKey
         if Enum.UserInputType[k] then return Services.UserInputService:IsMouseButtonPressed(Enum.UserInputType[k]) end
         if Enum.KeyCode[k] then return Services.UserInputService:IsKeyDown(Enum.KeyCode[k]) end
@@ -5019,6 +5020,55 @@ function UI.Build()
                 if UI.SetMenuOpen then UI.SetMenuOpen(not STATE.MenuOpen, false) end
             end)
             UI.MobileToggle = mobileBtn
+
+            -- Touch aim: hold the button to aim, release to stop.
+            STATE.MobileAimHeld = false
+            local aimBtn = Instance.new("TextButton", ScreenGui)
+            aimBtn.Name = "PanpaMobileAim"
+            aimBtn.AnchorPoint = Vector2.new(1, 0.5)
+            aimBtn.Position = UDim2.new(1, -10, 0.57, 0)
+            aimBtn.Size = UDim2.fromOffset(58, 42)
+            aimBtn.BackgroundColor3 = Color3.fromRGB(25, 88, 162)
+            aimBtn.BackgroundTransparency = 0.12
+            aimBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            aimBtn.Text = "AIM"
+            aimBtn.Font = Enum.Font.GothamBold
+            aimBtn.TextSize = 14
+            aimBtn.ZIndex = 80
+            aimBtn.Active = true
+            Instance.new("UICorner", aimBtn).CornerRadius = UDim.new(0, 10)
+            local aimStroke = Instance.new("UIStroke", aimBtn)
+            aimStroke.Color = Color3.fromRGB(92, 175, 255)
+            aimStroke.Thickness = 1.5
+            local aimTouch = nil
+            local function setMobileAim(held)
+                STATE.MobileAimHeld = held and not STATE.MenuOpen and (STATE.Aimbot or STATE.RageMode) or false
+                aimBtn.BackgroundColor3 = STATE.MobileAimHeld
+                    and Color3.fromRGB(30, 166, 116)
+                    or Color3.fromRGB(25, 88, 162)
+            end
+            aimBtn.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.Touch then
+                    aimTouch = input
+                    setMobileAim(true)
+                elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    setMobileAim(true)
+                end
+            end)
+            aimBtn.InputEnded:Connect(function(input)
+                if input == aimTouch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    aimTouch = nil
+                    setMobileAim(false)
+                end
+            end)
+            Services.UserInputService.InputEnded:Connect(function(input)
+                if input == aimTouch then
+                    aimTouch = nil
+                    setMobileAim(false)
+                end
+            end)
+            UI.MobileAimButton = aimBtn
+            UI.SetMobileAim = setMobileAim
         end
 
 
@@ -5537,6 +5587,7 @@ do
         -- A second toggle during an animation should still be accepted.
         IsAnim = false
         STATE.MenuOpen = open
+        if open and UI.SetMobileAim then UI.SetMobileAim(false) end
         if UI.InputBlocker then UI.InputBlocker.Modal = open end
         UI.ApplyMouseState(open)
         if instant then UI.Wrapper.Visible = open; UI.WindowScale.Scale = open and (UI.MobileBaseScale or 1) or (UI.MobileBaseScale or 1) * 0.92; return end
