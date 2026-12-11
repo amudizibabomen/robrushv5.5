@@ -2756,12 +2756,23 @@ do
 
     -- Seated targets: ignore their own vehicle's body/glass during visibility checks.
     -- Other map geometry still blocks the ray.
+    -- Resolve occupied vehicle by both Humanoid.SeatPart and Seat.Occupant.
+    -- Some games clear SeatPart on the client while the seat still replicates its occupant.
     local function getSeatedVehicle(char)
         local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local seat = hum and hum.SeatPart
-        if not seat or not (seat:IsA("VehicleSeat") or seat:IsA("Seat")) then return nil end
+        if not hum then return nil end
+        local seat = hum.SeatPart
+        if not seat and (hum.Sit or hum:GetState() == Enum.HumanoidStateType.Seated) then
+            for _, inst in ipairs(Services.Workspace:GetDescendants()) do
+                if (inst:IsA("Seat") or inst:IsA("VehicleSeat")) and inst.Occupant == hum then
+                    seat = inst
+                    break
+                end
+            end
+        end
+        if not seat then return nil end
         local model = seat:FindFirstAncestorOfClass("Model")
-        if model and model ~= char and model ~= Services.Workspace and not char:IsDescendantOf(model) then
+        if model and model ~= char and not char:IsDescendantOf(model) then
             return model
         end
         return nil
@@ -2780,7 +2791,7 @@ do
     local function getTargetPart(char, origin)
         if not char then return nil end
         local humanoid = char:FindFirstChildOfClass("Humanoid")
-        if humanoid and humanoid.SeatPart then
+        if humanoid and (humanoid.SeatPart or getSeatedVehicle(char)) then
             -- Seat-specific lock must never fall back to a car part or a torso.
             local seatedHead = char:FindFirstChild("Head")
             if seatedHead and seatedHead:IsA("BasePart") and seatedHead:IsDescendantOf(char) then
@@ -2874,7 +2885,7 @@ do
         -- windshield/mirror. Lock the actual replicated head while seated.
         local char = target.Parent
         local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum and hum.SeatPart then return pos end
+        if hum and (hum.SeatPart or getSeatedVehicle(char)) then return pos end
         if not STATE.AimbotPrediction then return pos end
 
         local factor = STATE.AutoPingPrediction and Utils.GetPingSeconds() or STATE.PredictionAmount
@@ -4028,12 +4039,13 @@ do
                         end
 
                         esp.BotHolder.Position = UDim2.fromOffset(cx, botY + 4)
-                        esp.BotHolder.Visible = STATE.ShowWeaponIcon and (esp.CachedWepImg ~= nil)
+                        esp.BotHolder.Visible = STATE.ShowWeaponIcon and ((type(esp.CachedWepName) == "string" and esp.CachedWepName ~= "") or esp.CachedWepImg ~= nil)
                         local hasWep = STATE.ShowWeaponIcon and (type(esp.CachedWepImg) == "string")
                             and esp.CachedWepImg ~= "" and esp.CachedWepImg ~= CONFIG.GameData.WeaponFallback
                             and esp.CachedWepImg ~= CONFIG.GameData.ItemFallback
-                        esp.WepRow.Visible = false
-                        esp.WepNameLbl.Visible = false
+                        esp.WepRow.Visible = STATE.ShowWeaponIcon and type(esp.CachedWepName) == "string" and esp.CachedWepName ~= ""
+                        esp.WepNameLbl.Visible = esp.WepRow.Visible
+                        if esp.WepNameLbl.Visible then esp.WepNameLbl.Text = esp.CachedWepName end
                         esp.WepIcon.Visible = hasWep
                         if hasWep then
                             esp.WepIcon.Image = esp.CachedWepImg
@@ -4392,7 +4404,8 @@ end
 
 -- PROJECT PANPA: remote-only license authority. Replace the project ref before use.
 local LICENSE_URL = "https://iqwufjijbbvwktwefcrc.supabase.co/functions/v1/verify-roblox-license"
-local LICENSE_FILE = "project_panpa_key.txt"
+-- Per-Roblox-account cache. Every launch still verifies with Supabase.
+local LICENSE_FILE = "project_panpa_rob_rush_" .. tostring(LocalPlayer.UserId) .. ".key"
 local License = { session = nil, generation = 0 }
 local function cleanKey(key)
     key = tostring(key or ""):match("^%s*(.-)%s*$"):upper()
@@ -4411,7 +4424,11 @@ local function readSavedKey()
     local ok, value = pcall(function() if isfile(LICENSE_FILE) then return readfile(LICENSE_FILE) end end)
     return ok and cleanKey(value) or nil
 end
-removeSavedKey() -- Clear any key saved by previous releases.
+local function saveVerifiedKey(key)
+    if type(writefile) ~= "function" then return end
+    key = cleanKey(key)
+    if key then pcall(writefile, LICENSE_FILE, key) end
+end
 local function verifyLicense(raw)
     local key = cleanKey(raw)
     if not key then return nil, "Key format: PANPA/PNP + 6-24 characters (A-Z, 0-9, -)." end
@@ -4459,7 +4476,8 @@ local function acceptLicense(result)
     STATE.Unlocked = true
     STATE.KeyInput = "" -- Never persist the license in the general settings file.
     Utils.EnforceTierLimits()
-    -- Do not save license keys locally; verification requires manual entry each launch.
+    -- Store only a server-verified key for this Roblox account; never trust cache alone.
+    saveVerifiedKey(result.key)
 end
 
 --// ==========================================
@@ -4641,7 +4659,13 @@ function UI.RunStartupFlow(onUnlocked)
                     busy = false; loginBtn.Text = keyCopy.action; loginBtn.Active = true; errLbl.Text = ""
                     if not result then
                         errLbl.Text = err or keyCopy.failure
-                        -- No cached key is used.
+                        -- Keep transient network errors retryable; clear revoked/invalid keys.
+                        if value == readSavedKey() then
+                            local msg = tostring(err or ""):lower()
+                            if msg:find("invalid license") or msg:find("invalid key") or msg:find("kod yanlış") or msg:find("expired") or msg:find("bound") or msg:find("locked") then
+                                removeSavedKey()
+                            end
+                        end
                         return
                     end
                     acceptLicense(result)
@@ -4654,7 +4678,13 @@ function UI.RunStartupFlow(onUnlocked)
                 end)
             end
             loginBtn.MouseButton1Click:Connect(function() submitKey(keyBox.Text) end)
-            -- No automatic key entry or verification on subsequent launches.
+            -- Automatically reverify the cached key for this exact Roblox account.
+            -- An expired, revoked or cross-game key can never unlock the UI offline.
+            local cachedKey = readSavedKey()
+            if cachedKey then
+                keyBox.Text = "" -- Do not expose the cached secret in the visible input.
+                submitKey(cachedKey)
+            end
 
         end
 
