@@ -802,7 +802,7 @@ local STATE = {
     AimbotMode = "Camera",
     AimbotPriority = "Crosshair",
     AimbotSticky = true,
-    AimbotSmooth = 0.85,
+    AimbotSmooth = 1.0,
     AimbotFOV = 180,
     AimbotPrediction = true,
     AutoPingPrediction = true,
@@ -1685,6 +1685,10 @@ do
     local SavedRootC0 = nil
     local SpinAngle = 0
     local FlyVel, FlyGyro = nil, nil
+    local FlySmoothVelocity = Vector3.zero
+    local FlyLastPosition, FlyLastTick = nil, nil
+    local FlyCorrectionUntil = 0
+    local FlyLastNotice = 0
     local AppliedHitboxOffset = Vector3.zero
     local SavedHitboxJoints = {}
     local HitboxPhase = 0
@@ -1888,6 +1892,9 @@ do
 
     function PlayerMod.SetFly(enabled)
         STATE.Fly = enabled
+        FlySmoothVelocity = Vector3.zero
+        FlyLastPosition, FlyLastTick = nil, nil
+        FlyCorrectionUntil = 0
         if not enabled then
             if FlyVel then pcall(function() FlyVel:Destroy() end) FlyVel = nil end
             if FlyGyro then pcall(function() FlyGyro:Destroy() end) FlyGyro = nil end
@@ -1897,7 +1904,7 @@ do
         end
     end
 
-    function PlayerMod.StepFly()
+    function PlayerMod.StepFly(dt)
         if not STATE.Fly or STATE.Unloaded then return end
         local char = LocalPlayer.Character
         local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -1920,7 +1927,30 @@ do
             if uis:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
             if uis:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0, 1, 0) end
         end
-        FlyVel.Velocity = (move.Magnitude > 0.01) and (move.Unit * STATE.FlySpeed) or Vector3.zero
+        -- Respect touch thumbstick movement, without overriding explicit PC keys.
+        if uis.TouchEnabled and move.Magnitude < 0.01 and not STATE.MenuOpen then
+            move = hum.MoveDirection
+        end
+        -- Large position corrections indicate authoritative server reconciliation.
+        -- Ease off temporarily rather than repeatedly fighting the server.
+        local now = os.clock()
+        if FlyLastPosition and FlyLastTick then
+            local elapsed = math.max(now - FlyLastTick, 0.001)
+            local observedSpeed = (hrp.Position - FlyLastPosition).Magnitude / elapsed
+            if elapsed < 0.35 and observedSpeed > math.max(STATE.FlySpeed * 2.8, 145) then
+                FlyCorrectionUntil = now + 0.75
+                if now - FlyLastNotice > 8 then
+                    FlyLastNotice = now
+                    Utils.ShowToast("Server corrected flight position; slowing down.", CONFIG.Theme.Danger)
+                end
+            end
+        end
+        FlyLastPosition, FlyLastTick = hrp.Position, now
+        local desired = (move.Magnitude > 0.01) and (move.Unit * STATE.FlySpeed) or Vector3.zero
+        if now < FlyCorrectionUntil then desired *= 0.3 end
+        local step = math.clamp(tonumber(dt) or 1/60, 0, 0.1)
+        FlySmoothVelocity = FlySmoothVelocity:Lerp(desired, 1 - math.exp(-7 * step))
+        FlyVel.Velocity = FlySmoothVelocity
         FlyGyro.CFrame = Camera.CFrame
     end
 
@@ -2931,14 +2961,11 @@ do
 
             if LockedTarget and LockedTarget.Parent then
                 Caches.LockedPlayer = LockedPlayerRef
-                local aimPos = getPredPos(LockedTarget)
-                -- Rob Rush uses camera aiming exclusively (desktop and mobile).
-                local targetCF = CFrame.lookAt(Camera.CFrame.Position, aimPos)
-                if STATE.RageMode or STATE.AimbotSmooth >= 0.99 then
-                    Camera.CFrame = targetCF
-                else
-                    local alpha = math.clamp(1 - math.exp(-STATE.AimbotSmooth * dt * 60), 0.08, 1)
-                    Camera.CFrame = Camera.CFrame:Lerp(targetCF, alpha)
+                -- Instant head lock. Avoid prediction overshoot and smoothing drift.
+                local aimPos = LockedTarget.Position
+                local direction = aimPos - Camera.CFrame.Position
+                if direction.Magnitude > 0.001 then
+                    Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPos)
                 end
                 local tHum = LockedTarget.Parent:FindFirstChildOfClass("Humanoid")
                 if tHum then
@@ -4264,7 +4291,7 @@ local function getCategories()
         table.insert(moveItems, { Type = "Toggle", Key = "FastLootExcludeRevive", NameKey = "FastLootExcludeRevive" })
         table.insert(moveItems, { Type = "Slider", Key = "FastLootHold", NameKey = "FastLootHold", Min = 0.05, Max = 0.35, Step = 0.05, Suffix = "s" })
         table.insert(moveItems, { Type = "Toggle", Key = "Fly", NameKey = "Fly", OnToggle = PlayerMod.SetFly })
-        table.insert(moveItems, { Type = "Slider", Key = "FlySpeed", NameKey = "FlySpeed", Min = 20, Max = 220, Step = 5, Suffix = "" })
+        table.insert(moveItems, { Type = "Slider", Key = "FlySpeed", NameKey = "FlySpeed", Min = 20, Max = 140, Step = 5, Suffix = "" })
         table.insert(moveItems, { Type = "Toggle", Key = "Noclip", NameKey = "Noclip", OnToggle = PlayerMod.SetNoclip })
         if isGod then
             table.insert(moveItems, { Type = "Toggle", Key = "CtrlClickTP", NameKey = "CtrlClickTP" })
@@ -5911,7 +5938,7 @@ local function startMainRuntime()
     Utils.Track(Services.RunService.Heartbeat:Connect(function(dt)
         if STATE.Unloaded then return end
         PlayerMod.StepSpinbot(dt)
-        PlayerMod.StepFly()
+        PlayerMod.StepFly(dt)
         PlayerMod.StepFastStrafe()
         PlayerMod.StepHitboxAIHeartbeat(dt)
         ESP.UpdateRainbowRing(dt)
@@ -5921,6 +5948,19 @@ local function startMainRuntime()
             PlayerMod.ApplyHealthLimits(LocalPlayer.Character)
         end
     end))
+
+    -- Camera controller updates at Camera priority; lock AFTER it to prevent
+    -- Roblox's camera script overwriting aim during the same rendered frame.
+    local aimRenderName = "PanpaInstantAim_" .. tostring(LocalPlayer.UserId)
+    pcall(function() Services.RunService:UnbindFromRenderStep(aimRenderName) end)
+    Services.RunService:BindToRenderStep(aimRenderName, Enum.RenderPriority.Last.Value + 500001, function(dt)
+        if STATE.Unloaded then
+            pcall(function() Services.RunService:UnbindFromRenderStep(aimRenderName) end)
+            return
+        end
+        Camera = Services.Workspace.CurrentCamera
+        if Camera then Combat.StepAimbotAndTrigger(dt) end
+    end)
 
     Utils.Track(Services.RunService.RenderStepped:Connect(function(dt)
         if STATE.Unloaded then return end
@@ -5977,7 +6017,6 @@ local function startMainRuntime()
         UI.FOVCircle.Visible = (STATE.Aimbot and not STATE.RageMode) and STATE.ShowFOV
         if UI.FOVCircle.Visible then UI.FOVCircle.Size = UDim2.fromOffset(STATE.AimbotFOV * 2 * (UI.MobileFOVScale or 1), STATE.AimbotFOV * 2 * (UI.MobileFOVScale or 1)) end
 
-        Combat.StepAimbotAndTrigger(dt)
         applyAspectRatio(Camera)
 
         local camPos, now = Camera.CFrame.Position, os.clock()
